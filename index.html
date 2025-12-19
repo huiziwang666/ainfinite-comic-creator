@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>AI Comic Creator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Permanent+Marker&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="index.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "@google/genai": "https://esm.sh/@google/genai@^1.4.0",
+          "react/": "https://aistudiocdn.com/react@^19.1.1/",
+          "react": "https://aistudiocdn.com/react@^19.1.1",
+          "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
+          "framer-motion": "https://aistudiocdn.com/framer-motion@^11.3.12"
+        }
+      }
+    </script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="stylesheet" href="/index.css">
+</head>
+  <body class="bg-[#1E1F20] font-['Inter'] text-gray-300 antialiased pb-24">
+    <div class="max-w-7xl mx-auto p-6 space-y-8">
+      
+      <!-- App Title -->
+      <div class="text-center mb-8">
+        <h1 class="text-5xl font-bold text-white tracking-tight font-['Permanent_Marker'] text-yellow-400 mb-2">
+          AI Comic Creator
+        </h1>
+        <p class="text-gray-400 text-lg">
+          Turn any idea into a 9-panel comic strip instantly.
+        </p>
+      </div>
+
+      <!-- Setup Form -->
+      <div id="setup-panel" class="bg-[#2a2b2e] rounded-2xl shadow-xl p-8 border border-gray-700">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+          
+          <!-- Column 1: Story Details -->
+          <div class="space-y-6">
+            <div>
+              <label class="block text-sm font-bold text-white mb-2">Story Topic / Plot</label>
+              <textarea id="input-topic" rows="6" class="w-full bg-[#1E1F20] border border-gray-600 rounded-lg p-3 text-white placeholder-gray-500 focus:ring-2 focus:ring-yellow-500 focus:border-transparent" placeholder="Describe your story idea...">Title: Dr. Infinity and the Day the Sky Went Dark
+
+Plot Summary:
+The sky mysteriously turns dark gray. Dr. Infinity (an AI professor), Nova (8), and Kai (7) investigate using scientific tools.
+Act 1: They collect data (light, wind, sound) and find a pattern.
+Act 2: They discover Cloud Giants are blocking the sun because they lost their home.
+Act 3: Dr. Infinity helps build a "Sky Bridge" to guide the giants back to safety.
+Ending: Sunlight returns. The lesson is that AI and humans work together to solve problems with curiosity and empathy.</textarea>
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold text-white mb-2">Character Descriptions</label>
+              <textarea id="input-characters" rows="5" class="w-full bg-[#1E1F20] border border-gray-600 rounded-lg p-3 text-white placeholder-gray-500 focus:ring-2 focus:ring-yellow-500 focus:border-transparent" placeholder="Describe your characters...">Dr. Infinity: A small robot with a large golden gear-shaped head, wearing a black doctoral hat and a black graduation robe with gold circuit patterns. Has glowing blue pixel eyes. Friendly, wise, futuristic AI teacher.
+Nova: Age 8 girl, curious, observant, wears a blue hoodie.
+Kai: Age 7 boy, loves gadgets, wears messy goggles.
+Cloud Giants: Enormous gentle beings made of white mist and clouds.</textarea>
+            </div>
+          </div>
+
+          <!-- Column 2: Style & Reference -->
+          <div class="space-y-6">
+             <div>
+              <label class="block text-sm font-bold text-white mb-2">Art Style</label>
+              <input type="text" id="input-style" class="w-full bg-[#1E1F20] border border-gray-600 rounded-lg p-3 text-white placeholder-gray-500 focus:ring-2 focus:ring-yellow-500 focus:border-transparent" placeholder="e.g. 1950s comic book style" value="Pixar style 3D render, sci-fi aesthetic, vibrant colors" />
+            </div>
+
+            <div class="bg-[#1E1F20] p-4 rounded-xl border border-dashed border-gray-600">
+              <label class="block text-sm font-medium text-gray-300 mb-2">
+                Character Reference Image (Optional)
+              </label>
+              <div class="flex items-center gap-4">
+                <input
+                  type="file"
+                  id="ref-image-input"
+                  accept="image/*"
+                  class="block w-full text-sm text-gray-400
+                    file:mr-4 file:py-2 file:px-4
+                    file:rounded-full file:border-0
+                    file:text-sm file:font-semibold
+                    file:bg-yellow-500 file:text-black
+                    hover:file:bg-yellow-400
+                    cursor-pointer"
+                />
+                <div id="ref-image-preview" class="hidden shrink-0">
+                  <img id="preview-img" class="h-16 w-16 object-cover rounded-lg border border-gray-500" />
+                </div>
+              </div>
+              <p class="text-xs text-gray-500 mt-2">Upload an image to keep your main character consistent.</p>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="mt-8 flex justify-end items-center gap-4">
+           <div id="setup-status" class="text-red-400 text-sm font-medium"></div>
+           <button 
+            onclick="window.createStoryboard()"
+            id="btn-create-story"
+            class="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black font-bold py-3 px-8 rounded-lg transform transition hover:scale-105 shadow-lg flex items-center gap-2">
+            <span>Generate Storyboard Script</span>
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+           </button>
+        </div>
+      </div>
+
+      <!-- Comic Grid (Hidden Initially) -->
+      <div id="comic-section" class="hidden space-y-6">
+        <div class="flex justify-between items-center bg-[#2a2b2e] p-4 rounded-lg border border-gray-700">
+          <h2 class="text-xl font-bold text-white">Your Storyboard</h2>
+          <button onclick="window.location.reload()" class="text-sm text-gray-400 hover:text-white underline">Start New Story</button>
+        </div>
+        <div id="comic-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          <!-- Panels will be injected here by JS -->
+        </div>
+      </div>
+
+      <div id="global-status" class="hidden mt-4 text-center min-h-[24px] font-medium"></div>
+
+    </div>
+
+    <script type="module" src="index.tsx"></script>
+
+    <div id="banner-root"></div>
+    <script type="text/babel" data-type="module">
+      import React, { useState, useEffect } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { motion, AnimatePresence } from 'framer-motion';
+
+      const REMIX_IDEAS = [
+        "to change the art style to pixel art.",
+        "to give the character a new hat.",
+        "to set the story on Mars.",
+        "to add a new villain.",
+        "to translate the dialogue.",
+      ];
+
+      const CloseIcon = () => (
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      );
+
+      const Banner = () => {
+          const [isVisible, setIsVisible] = useState(true);
+          const [index, setIndex] = useState(0);
+
+          useEffect(() => {
+              const intervalId = setInterval(() => {
+                  setIndex(prevIndex => (prevIndex + 1) % REMIX_IDEAS.length);
+              }, 3500);
+
+              return () => clearInterval(intervalId);
+          }, []);
+
+          const handleSelectKeyClick = async (e) => {
+            e.preventDefault();
+            if (window.aistudio?.openSelectKey) {
+              await window.aistudio.openSelectKey();
+            } else {
+              alert('API key selection is not available in this environment.');
+            }
+          };
+          
+          if (!isVisible) {
+            return null;
+          }
+
+          return (
+              <header className="app-banner">
+                  <div className="app-banner-content">
+                      <div className="banner-left">
+                          <p>Powered by the Gemini API</p>
+                      </div>
+                      <div className="remix-ideas">
+                          <span className="remix-prompt">Remix this app...</span>
+                          <div className="remix-text-container">
+                              <AnimatePresence mode="wait">
+                                  <motion.span
+                                      key={index}
+                                      initial={{ opacity: 0, y: 10 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      exit={{ opacity: 0, y: -10 }}
+                                      transition={{ duration: 0.4, ease: "easeInOut" }}
+                                      className="remix-text"
+                                  >
+                                      {REMIX_IDEAS[index]}
+                                  </motion.span>
+                              </AnimatePresence>
+                          </div>
+                      </div>
+                      <div className="banner-right">
+                          <div className="banner-buttons">
+                              <a
+                                  href="https://aistudio.google.com/apps"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="banner-button button-gemini-chat"
+                              >
+                                  Apps on AI Studio
+                              </a>
+                              <a
+                                  href="#"
+                                  onClick={handleSelectKeyClick}
+                                  className="banner-button button-ai-studio"
+                              >
+                                  Add your API Key
+                              </a>
+                          </div>
+                          <button
+                            className="close-button"
+                            onClick={() => setIsVisible(false)}
+                            aria-label="Close notice">
+                            <CloseIcon />
+                          </button>
+                      </div>
+                  </div>
+              </header>
+          );
+      };
+
+      const container = document.getElementById('banner-root');
+      if (container) {
+        const root = createRoot(container);
+        root.render(<React.StrictMode><Banner /></React.StrictMode>);
+      }
+    </script>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>
