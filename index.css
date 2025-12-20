@@ -1,176 +1,105 @@
 :root {
   --font-body: 'Inter', sans-serif;
   --font-special: 'Permanent Marker', cursive;
-  --yellow-primary: #facc15;
-  --yellow-secondary: #fde047;
+  /* Brand colors from logo */
+  --gold-primary: #F5B51A;
+  --gold-secondary: #FFCA3A;
+  --gold-dark: #D9A015;
+  --navy-primary: #1E3A5F;
+  --navy-light: #2A4A73;
+  --navy-dark: #152C4A;
+  /* Kid-friendly colors */
+  --kids-purple: #9B59B6;
+  --kids-pink: #FF6B9D;
+  --kids-blue: #5DADE2;
+  --kids-green: #58D68D;
+  --kids-orange: #F39C12;
+  --kids-coral: #FF7675;
+  /* Legacy aliases */
+  --yellow-primary: #F5B51A;
+  --yellow-secondary: #FFCA3A;
   --text-neutral-200: #e5e7eb;
   --text-neutral-400: #9ca3af;
   --text-neutral-500: #6b7280;
   --text-neutral-700: #374151;
 }
 
-/* --- Banner --- */
-.app-banner {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  padding: 0.75rem;
-  z-index: 50;
-  color: var(--text-neutral-400);
-  font-size: 0.875rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-family: var(--font-body);
+/* --- Brand-Themed Background --- */
+.kids-bg {
+  background: linear-gradient(135deg, #1E3A5F 0%, #2A4A73 50%, #1E3A5F 100%);
+  background-size: 200% 200%;
+  animation: gradientShift 20s ease infinite;
 }
 
-.app-banner-content {
-  max-width: 1280px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 0.8fr auto 1.2fr;
-  align-items: center;
-  gap: 1rem;
-  padding: 0 1rem;
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
-.banner-left {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  color: var(--text-neutral-500);
-  white-space: nowrap;
-  justify-self: start;
+.kids-sidebar {
+  background: linear-gradient(180deg, #152C4A 0%, #1E3A5F 100%);
 }
 
-.banner-right {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 2.5rem;
-  justify-self: end;
+.kids-chat-area {
+  background: linear-gradient(135deg, #F8FAFC 0%, #FEF9E7 50%, #F8FAFC 100%);
 }
 
-.remix-ideas {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text-neutral-400);
-  text-align: right;
-  min-width: 0;
-  justify-self: center;
+.kids-input-area {
+  background: linear-gradient(90deg, #1E3A5F 0%, #2A4A73 100%);
 }
 
-.remix-prompt {
-  flex-shrink: 0;
+.kids-panel {
+  background: white;
+  border: 3px solid #F5B51A;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 0 0 4px rgba(245, 181, 26, 0.2);
 }
 
-.remix-text-container {
-  position: relative;
-  width: 16rem;
-  height: 1.25rem;
-  overflow: hidden;
+.kids-panel:hover {
+  border-color: #FFCA3A;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 12px rgba(0, 0, 0, 0.15), 0 0 0 4px rgba(255, 202, 58, 0.3);
 }
 
-.remix-text {
+/* Floating shapes animation */
+.floating-shapes {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  font-weight: 500;
-  color: var(--text-neutral-200);
-  white-space: nowrap;
-  text-align: left;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
 }
 
-.banner-buttons {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
-
-.banner-button {
-  font-family: var(--font-special);
-  font-size: 1rem;
-  text-align: center;
-  padding: 0.5rem 1rem;
-  border-radius: 2px;
-  transition: transform 0.2s, background-color 0.2s, color 0.2s;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.close-button {
-  background: none;
-  border: none;
-  color: var(--text-neutral-400);
-  cursor: pointer;
-  padding: 0.25rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.floating-shapes::before,
+.floating-shapes::after {
+  content: '';
+  position: absolute;
   border-radius: 50%;
-  transition: background-color 0.2s, color 0.2s;
+  opacity: 0.1;
+  animation: float 20s ease-in-out infinite;
 }
 
-.close-button:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  color: var(--text-neutral-200);
+.floating-shapes::before {
+  width: 300px;
+  height: 300px;
+  background: #F5B51A;
+  top: -100px;
+  right: -100px;
+  opacity: 0.15;
 }
 
-.button-ai-studio {
-  color: black;
-  background-color: var(--yellow-primary);
-  box-shadow: 1px 1px 0px 1px rgba(0,0,0,0.2);
+.floating-shapes::after {
+  width: 200px;
+  height: 200px;
+  background: #FFCA3A;
+  bottom: -50px;
+  left: -50px;
+  animation-delay: -10s;
+  opacity: 0.15;
 }
 
-.button-ai-studio:hover {
-  transform: scale(1.05) rotate(-2deg);
-  background-color: var(--yellow-secondary);
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-20px) rotate(10deg); }
 }
 
-.button-gemini-chat {
-  color: white;
-  background-color: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-}
-
-.button-gemini-chat:hover {
-  transform: scale(1.05) rotate(2deg);
-  background-color: white;
-  color: black;
-}
-
-@media (max-width: 1024px) {
-  .app-banner-content {
-    grid-template-columns: 1fr 1fr;
-  }
-  .remix-ideas {
-    display: none;
-  }
-}
-
-@media (max-width: 768px) {
-  .banner-left { display: none; }
-  .app-banner-content {
-    grid-template-columns: 1fr;
-    justify-items: center;
-  }
-  .banner-right {
-    justify-content: center;
-    justify-self: center;
-  }
-}
-
-@media (max-width: 500px) {
-    .banner-buttons {
-        gap: 0.75rem;
-    }
-    .banner-button {
-        font-size: 0.8rem;
-        padding: 0.4rem 0.8rem;
-    }
-}

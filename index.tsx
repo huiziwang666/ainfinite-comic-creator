@@ -31,8 +31,16 @@ interface Scene {
   dialogue: string;
 }
 
+interface StoryData {
+  characterSheet: string;
+  settingDescription: string;
+  storySummary: string;
+  scenes: Scene[];
+}
+
 // --- State ---
 let activeScenes: Scene[] = [];
+let storyData: StoryData | null = null;
 let referenceImageBase64: string | null = null;
 let userTopic = "";
 let userCharacters = "";
@@ -41,7 +49,11 @@ let userStyle = "";
 // --- DOM Elements ---
 const gridEl = document.getElementById('comic-grid') as HTMLDivElement;
 const comicSection = document.getElementById('comic-section') as HTMLDivElement;
-const setupPanel = document.getElementById('setup-panel') as HTMLDivElement;
+const welcomeScreen = document.getElementById('welcome-screen') as HTMLDivElement;
+const chatInput = document.getElementById('chat-input') as HTMLTextAreaElement;
+const userMessageEl = document.getElementById('user-message') as HTMLDivElement;
+const userMessageText = document.getElementById('user-message-text') as HTMLParagraphElement;
+const aiMessageText = document.getElementById('ai-message-text') as HTMLDivElement;
 const fileInput = document.getElementById('ref-image-input') as HTMLInputElement;
 const previewImgContainer = document.getElementById('ref-image-preview') as HTMLDivElement;
 const previewImg = document.getElementById('preview-img') as HTMLImageElement;
@@ -68,57 +80,209 @@ function handleFileSelect(e: Event) {
   reader.readAsDataURL(file);
 }
 
+// --- Suggestion Handler ---
+(window as any).useSuggestion = (suggestion: string) => {
+  chatInput.value = suggestion;
+  chatInput.focus();
+};
+
+// --- Edit Description Functions ---
+(window as any).toggleEditDescription = (index: number) => {
+  const viewEl = document.getElementById(`desc-view-${index}`);
+  const editEl = document.getElementById(`desc-edit-${index}`);
+  const textarea = document.getElementById(`desc-textarea-${index}`) as HTMLTextAreaElement;
+
+  if (viewEl && editEl) {
+    viewEl.classList.add('hidden');
+    editEl.classList.remove('hidden');
+    if (textarea) {
+      textarea.value = activeScenes[index]?.description || '';
+      textarea.focus();
+    }
+  }
+};
+
+(window as any).saveDescription = (index: number) => {
+  const textarea = document.getElementById(`desc-textarea-${index}`) as HTMLTextAreaElement;
+  const viewEl = document.getElementById(`desc-view-${index}`);
+  const editEl = document.getElementById(`desc-edit-${index}`);
+
+  if (textarea && activeScenes[index]) {
+    activeScenes[index].description = textarea.value;
+    if (viewEl) viewEl.innerHTML = textarea.value || 'No description provided.';
+  }
+
+  if (viewEl && editEl) {
+    viewEl.classList.remove('hidden');
+    editEl.classList.add('hidden');
+  }
+};
+
+(window as any).cancelEditDescription = (index: number) => {
+  const viewEl = document.getElementById(`desc-view-${index}`);
+  const editEl = document.getElementById(`desc-edit-${index}`);
+
+  if (viewEl && editEl) {
+    viewEl.classList.remove('hidden');
+    editEl.classList.add('hidden');
+  }
+};
+
+// --- Edit Dialogue Functions ---
+(window as any).toggleEditDialogue = (index: number) => {
+  const viewEl = document.getElementById(`dialogue-view-${index}`);
+  const editEl = document.getElementById(`dialogue-edit-${index}`);
+  const textarea = document.getElementById(`dialogue-textarea-${index}`) as HTMLTextAreaElement;
+
+  if (viewEl && editEl) {
+    viewEl.classList.add('hidden');
+    editEl.classList.remove('hidden');
+    if (textarea) {
+      textarea.value = activeScenes[index]?.dialogue || '';
+      textarea.focus();
+    }
+  }
+};
+
+(window as any).saveDialogue = (index: number) => {
+  const textarea = document.getElementById(`dialogue-textarea-${index}`) as HTMLTextAreaElement;
+  const viewEl = document.getElementById(`dialogue-view-${index}`);
+  const editEl = document.getElementById(`dialogue-edit-${index}`);
+
+  if (textarea && activeScenes[index]) {
+    activeScenes[index].dialogue = textarea.value;
+    if (viewEl) viewEl.innerHTML = textarea.value || 'No dialogue.';
+  }
+
+  if (viewEl && editEl) {
+    viewEl.classList.remove('hidden');
+    editEl.classList.add('hidden');
+  }
+};
+
+(window as any).cancelEditDialogue = (index: number) => {
+  const viewEl = document.getElementById(`dialogue-view-${index}`);
+  const editEl = document.getElementById(`dialogue-edit-${index}`);
+
+  if (viewEl && editEl) {
+    viewEl.classList.remove('hidden');
+    editEl.classList.add('hidden');
+  }
+};
+
+// --- Download Panel (Kindle-ready size) ---
+(window as any).downloadPanel = async (index: number) => {
+  const imgEl = document.getElementById(`img-${index}`) as HTMLImageElement;
+  const scene = activeScenes[index];
+
+  if (!imgEl || !imgEl.src) {
+    alert('Please generate the panel first.');
+    return;
+  }
+
+  // 4K resolution at 3:4 aspect ratio
+  const KINDLE_WIDTH = 3000;
+  const KINDLE_HEIGHT = 4000;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = KINDLE_WIDTH;
+  canvas.height = KINDLE_HEIGHT;
+  const ctx = canvas.getContext('2d');
+
+  if (!ctx) return;
+
+  // Draw the image
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = reject;
+    img.src = imgEl.src;
+  });
+
+  // Draw image to fill canvas (dialogue is already in the AI-generated image)
+  ctx.drawImage(img, 0, 0, KINDLE_WIDTH, KINDLE_HEIGHT);
+
+  // Download
+  const link = document.createElement('a');
+  link.download = `panel-${String(index + 1).padStart(2, '0')}-${scene.title?.replace(/[^a-zA-Z0-9]/g, '-') || 'comic'}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+};
+
 // --- Step 1: Generate Script ---
 (window as any).createStoryboard = async () => {
   const apiKey = process.env.API_KEY;
   if (!apiKey) {
-    setupStatusEl.textContent = 'Please add your API Key first (top right).';
+    setupStatusEl.textContent = 'Please add your API Key first.';
+    setupStatusEl.classList.remove('hidden');
     await openApiKeyDialog();
     return;
   }
 
-  // Get Inputs
-  const topicInput = document.getElementById('input-topic') as HTMLTextAreaElement;
-  const charsInput = document.getElementById('input-characters') as HTMLTextAreaElement;
-  const styleInput = document.getElementById('input-style') as HTMLInputElement;
+  // Get Inputs from chat and sidebar
+  const styleInput = document.getElementById('input-style') as HTMLSelectElement;
 
-  userTopic = topicInput.value.trim();
-  userCharacters = charsInput.value.trim();
-  userStyle = styleInput.value.trim();
+  userTopic = chatInput.value.trim();
+  userStyle = styleInput?.value || "Children's book illustration, warm, friendly, soft colors";
+  userCharacters = "Generate appropriate characters based on the story topic.";
 
-  if (!userTopic || !userCharacters || !userStyle) {
-    setupStatusEl.textContent = 'Please fill in all fields (Topic, Characters, Style).';
+  if (!userTopic) {
+    setupStatusEl.textContent = 'Please enter a story idea in the chat.';
+    setupStatusEl.classList.remove('hidden');
     return;
   }
 
+  // Show user message in chat
+  userMessageText.textContent = userTopic;
+  userMessageEl.classList.remove('hidden');
+
   // UI Loading State
-  setupStatusEl.textContent = 'Generating your story script... This may take a few seconds.';
+  setupStatusEl.classList.add('hidden');
+  welcomeScreen.classList.add('hidden');
+  comicSection.classList.remove('hidden');
+  aiMessageText.textContent = 'Creating your 12-panel comic storyboard... This may take a moment.';
   btnCreateStory.disabled = true;
   btnCreateStory.classList.add('opacity-50');
+  chatInput.value = '';
 
   try {
     const ai = new GoogleGenAI({apiKey});
 
     const prompt = `
-      You are an expert comic book writer.
-      
-      Topic: ${userTopic}
-      Characters: ${userCharacters}
-      
-      Task: Create a 9-panel comic book script based on the topic and characters.
-      Structure the story with a clear arc:
-      - Panels 1-3: Beginning (Introduction & Inciting Incident)
-      - Panels 4-6: Middle (Rising Action & Conflict)
-      - Panels 7-9: End (Climax & Resolution)
-      
-      Ensure the story flows logically from one panel to the next.
-      
-      Return a JSON array of exactly 9 objects.
-      
-      Each object must have:
-      - title: A short title for the panel.
-      - description: A vivid, detailed visual description of the scene. You MUST explicitly describe what the characters are wearing and doing in every panel to ensure visual consistency.
-      - dialogue: The dialogue script for the panel. Format it like "Character: Words".
+      You are an expert comic book writer and visual storyteller.
+
+      Story Idea: ${userTopic}
+      Art Style: ${userStyle}
+
+      Task: Create a complete 12-panel comic book with consistent characters and flowing narrative.
+
+      IMPORTANT REQUIREMENTS:
+      1. Create 2-4 main characters with VERY SPECIFIC, UNCHANGING visual descriptions
+      2. Each character must have a UNIQUE, IDENTIFIABLE outfit they wear throughout
+      3. The story must flow smoothly from panel to panel with clear cause-and-effect
+      4. Each panel description must repeat the character's appearance details
+
+      Return a JSON object with:
+      - characterSheet: A detailed description of ALL characters. For each character include: name, age/type, hair (color, style, length), eyes (color), skin tone, outfit (specific colors and items), and any distinguishing features. Be EXTREMELY specific - e.g. "Maya: 10-year-old girl with long curly red hair in two ponytails with blue ribbons, bright green eyes, light skin with freckles on cheeks, wearing a yellow t-shirt with a rainbow on front, blue denim overalls, and red sneakers with white laces."
+      - settingDescription: The main location/world where the story takes place with specific visual details
+      - storySummary: A 2-3 sentence summary of the complete story arc
+      - scenes: An array of exactly 12 panel objects
+
+      Each scene object must have:
+      - title: A short title for the panel (2-4 words)
+      - description: A vivid visual description that MUST include: (1) The exact character appearance from the character sheet, (2) Their pose/action, (3) Their facial expression, (4) The background/setting, (5) What happened just before this moment. Start each description with the character names and their appearance.
+      - dialogue: Character dialogue in format "Name: Words" (or "No dialogue" for silent panels)
+
+      Story Structure:
+      - Panels 1-2: Introduction - establish characters and setting
+      - Panels 3-4: The problem or adventure begins
+      - Panels 5-7: Rising action and challenges
+      - Panels 8-10: Climax and turning point
+      - Panels 11-12: Resolution and happy ending
+
+      Make the story engaging for children with clear emotions and a positive message.
     `;
 
     const response = await ai.models.generateContent({
@@ -127,36 +291,59 @@ function handleFileSelect(e: Event) {
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              title: {type: Type.STRING},
-              description: {type: Type.STRING},
-              dialogue: {type: Type.STRING},
-            },
-            required: ["title", "description", "dialogue"],
-          }
+          type: Type.OBJECT,
+          properties: {
+            characterSheet: {type: Type.STRING},
+            settingDescription: {type: Type.STRING},
+            storySummary: {type: Type.STRING},
+            scenes: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: {type: Type.STRING},
+                  description: {type: Type.STRING},
+                  dialogue: {type: Type.STRING},
+                },
+                required: ["title", "description", "dialogue"],
+              }
+            }
+          },
+          required: ["characterSheet", "settingDescription", "storySummary", "scenes"]
         }
       }
     });
 
-    const scriptJson = JSON.parse(response.text || '[]');
-    
-    if (!Array.isArray(scriptJson) || scriptJson.length === 0) {
+    const result = JSON.parse(response.text || '{}');
+
+    if (!result.scenes || !Array.isArray(result.scenes) || result.scenes.length === 0) {
         throw new Error("Invalid script generated. Please try again.");
     }
 
-    activeScenes = scriptJson;
-    
-    // Transition UI
-    setupPanel.classList.add('hidden');
-    comicSection.classList.remove('hidden');
+    storyData = result;
+    activeScenes = result.scenes;
+    userCharacters = result.characterSheet;
+
+    // Update AI message with story info
+    aiMessageText.innerHTML = `
+      <div class="mb-3">Here's your 12-panel comic storyboard for "<strong>${userTopic.substring(0, 50)}${userTopic.length > 50 ? '...' : ''}</strong>"!</div>
+      <div class="bg-[#1E3A5F]/10 p-3 rounded-xl mb-3 border border-[#1E3A5F]/20">
+        <p class="text-xs font-bold text-[#1E3A5F] mb-1">📖 Story Summary</p>
+        <p class="text-sm">${storyData?.storySummary || ''}</p>
+      </div>
+      <details class="bg-[#F5B51A]/10 p-3 rounded-xl mb-3 cursor-pointer border border-[#F5B51A]/20">
+        <summary class="text-xs font-bold text-[#D9A015] mb-1">🎭 Character Sheet (click to expand)</summary>
+        <p class="text-xs mt-2 whitespace-pre-wrap text-[#1E3A5F]">${storyData?.characterSheet || userCharacters}</p>
+      </details>
+      <p class="text-sm">Click "Generate Panel" on each panel, or use "Generate All" to create all artwork at once.</p>
+    `;
     renderScenes();
+    btnCreateStory.disabled = false;
+    btnCreateStory.classList.remove('opacity-50');
 
   } catch (e: any) {
     console.error(e);
-    setupStatusEl.textContent = "Error generating script: " + e.message;
+    aiMessageText.textContent = "Error generating script: " + e.message;
     btnCreateStory.disabled = false;
     btnCreateStory.classList.remove('opacity-50');
   }
@@ -164,50 +351,104 @@ function handleFileSelect(e: Event) {
 
 // --- Step 2: Render & Generate Images ---
 
+// Panel colors - brand themed (navy & gold variations)
+const panelColors = [
+  { border: '#F5B51A', bg: '#FFFBEB' },  // Gold
+  { border: '#1E3A5F', bg: '#F0F4F8' },  // Navy
+  { border: '#D9A015', bg: '#FEF9E7' },  // Dark Gold
+  { border: '#2A4A73', bg: '#E8EEF4' },  // Light Navy
+  { border: '#FFCA3A', bg: '#FFFDF5' },  // Light Gold
+  { border: '#152C4A', bg: '#F5F7FA' },  // Dark Navy
+];
+
 function renderScenes() {
-  gridEl.innerHTML = activeScenes.map((scene, index) => `
-    <div class="bg-[#353739] rounded-xl overflow-hidden shadow-lg flex flex-col h-full border border-gray-600 transition-transform hover:border-gray-500">
-      <div class="p-4 bg-[#2a2b2e] border-b border-gray-600 flex justify-between items-center">
-        <h3 class="font-bold text-white text-lg truncate pr-2">${scene.title || 'Untitled Panel'}</h3>
-        <span class="text-xs font-mono text-gray-500 shrink-0">PANEL ${index + 1}</span>
+  gridEl.innerHTML = activeScenes.map((scene, index) => {
+    const color = panelColors[index % panelColors.length];
+    return `
+    <div class="bg-white rounded-2xl overflow-hidden shadow-xl flex flex-col h-full border-4 transition-all hover:scale-[1.02] hover:shadow-2xl" style="border-color: ${color.border}">
+      <div class="p-3 flex justify-between items-center" style="background: ${color.bg}">
+        <h3 class="font-bold text-[#1E3A5F] text-base truncate pr-2 font-['Permanent_Marker']">${scene.title || 'Untitled Panel'}</h3>
+        <span class="text-xs font-bold text-white px-2 py-1 rounded-full shrink-0" style="background: ${color.border}">Panel ${index + 1}</span>
       </div>
-      
-      <div class="p-4 space-y-3 flex-grow">
-        <div class="text-sm text-gray-300">
-          <strong class="text-yellow-500 block text-xs uppercase tracking-wide mb-1">Visual</strong>
-          ${scene.description || 'No description provided.'}
+
+      <div class="p-3 space-y-2 flex-grow bg-white">
+        <!-- Editable Description Section -->
+        <div class="text-sm text-[#1E3A5F]">
+          <div class="flex justify-between items-center mb-1">
+            <strong class="text-xs uppercase tracking-wide" style="color: ${color.border}">📖 Visual</strong>
+            <button onclick="window.toggleEditDescription(${index})" id="edit-btn-${index}" class="text-[10px] px-2 py-0.5 rounded-full hover:bg-gray-100 transition-all" style="color: ${color.border}">
+              ✏️ Edit
+            </button>
+          </div>
+          <div id="desc-view-${index}" class="cursor-pointer hover:bg-gray-50 p-1 rounded transition-all" onclick="window.toggleEditDescription(${index})">
+            ${scene.description || 'No description provided.'}
+          </div>
+          <div id="desc-edit-${index}" class="hidden">
+            <textarea
+              id="desc-textarea-${index}"
+              class="w-full text-sm p-2 border-2 rounded-xl resize-none focus:ring-2 focus:outline-none"
+              style="border-color: ${color.border}; min-height: 80px;"
+              rows="4"
+            >${scene.description || ''}</textarea>
+            <div class="flex gap-2 mt-2">
+              <button onclick="window.saveDescription(${index})" class="flex-1 text-xs py-1.5 px-3 rounded-lg text-white font-bold" style="background: ${color.border}">💾 Save</button>
+              <button onclick="window.cancelEditDescription(${index})" class="text-xs py-1.5 px-3 rounded-lg border-2 font-bold" style="border-color: ${color.border}; color: ${color.border}">Cancel</button>
+            </div>
+          </div>
         </div>
-        <div class="text-sm text-gray-300 bg-[#1E1F20] p-3 rounded border border-gray-700 font-mono text-xs">
-          <strong class="text-blue-400 block text-[10px] uppercase tracking-wide mb-1">Dialogue</strong>
-          <div class="whitespace-pre-wrap">${scene.dialogue || 'No dialogue.'}</div>
+        <!-- Editable Dialogue Section -->
+        <div class="text-sm p-2 rounded-xl text-xs" style="background: ${color.bg}">
+          <div class="flex justify-between items-center mb-1">
+            <strong class="text-[10px] uppercase tracking-wide text-[#1E3A5F]">💬 Dialogue</strong>
+            <button onclick="window.toggleEditDialogue(${index})" id="edit-dialogue-btn-${index}" class="text-[10px] px-2 py-0.5 rounded-full hover:bg-white/50 transition-all text-[#1E3A5F]">
+              ✏️ Edit
+            </button>
+          </div>
+          <div id="dialogue-view-${index}" class="whitespace-pre-wrap text-[#1E3A5F] cursor-pointer hover:bg-white/30 p-1 rounded transition-all" onclick="window.toggleEditDialogue(${index})">
+            ${scene.dialogue || 'No dialogue.'}
+          </div>
+          <div id="dialogue-edit-${index}" class="hidden">
+            <textarea
+              id="dialogue-textarea-${index}"
+              class="w-full text-xs p-2 border-2 border-[#1E3A5F] rounded-xl resize-none focus:ring-2 focus:outline-none bg-white"
+              style="min-height: 60px;"
+              rows="3"
+            >${scene.dialogue || ''}</textarea>
+            <div class="flex gap-2 mt-2">
+              <button onclick="window.saveDialogue(${index})" class="flex-1 text-xs py-1.5 px-3 rounded-lg text-white font-bold bg-[#1E3A5F]">💾 Save</button>
+              <button onclick="window.cancelEditDialogue(${index})" class="text-xs py-1.5 px-3 rounded-lg border-2 border-[#1E3A5F] text-[#1E3A5F] font-bold">Cancel</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="relative w-full aspect-square bg-[#1E1F20] border-t border-b border-gray-700 flex items-center justify-center group overflow-hidden">
-        <img id="img-${index}" class="w-full h-full object-cover hidden" alt="Panel ${index + 1}" />
-        <div id="placeholder-${index}" class="text-gray-600 text-center p-4">
-          <svg class="w-12 h-12 mx-auto mb-2 opacity-20" fill="currentColor" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
-          <span class="text-xs">Waiting to generate</span>
-          ${referenceImageBase64 ? '<div class="ref-indicator hidden mt-2 text-[10px] text-green-400 font-mono border border-green-900 bg-green-900/20 rounded px-1 inline-block">Ref Image Active</div>' : ''}
+      <div class="relative w-full flex items-center justify-center group overflow-hidden" style="background: ${color.bg}; aspect-ratio: 3/4; min-height: 320px;">
+        <img id="img-${index}" class="absolute inset-0 w-full h-full object-cover hidden" alt="Panel ${index + 1}" />
+        <div id="placeholder-${index}" class="text-center p-4" style="color: ${color.border}">
+          <svg class="w-16 h-16 mx-auto mb-2 opacity-40" fill="currentColor" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+          <span class="text-sm font-bold">Click to generate!</span>
+          ${referenceImageBase64 ? '<div class="ref-indicator hidden mt-2 text-[10px] text-[#58D68D] font-bold border-2 border-[#58D68D] bg-[#58D68D]/10 rounded-full px-2 py-1 inline-block">✓ Reference Image</div>' : ''}
         </div>
-        <div id="loader-${index}" class="absolute inset-0 bg-black/50 flex items-center justify-center hidden backdrop-blur-sm">
-           <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-500"></div>
+        <div id="loader-${index}" class="absolute inset-0 bg-white/80 flex items-center justify-center hidden backdrop-blur-sm">
+           <div class="animate-spin rounded-full h-10 w-10 border-4 border-t-transparent" style="border-color: ${color.border}; border-top-color: transparent;"></div>
         </div>
       </div>
 
-      <div class="p-4 bg-[#2a2b2e] border-t border-gray-600">
-        <button 
+      <div class="p-3" style="background: ${color.bg}">
+        <button
           onclick="window.generatePanel(${index})"
           id="btn-${index}"
-          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded transition-colors text-sm flex items-center justify-center gap-2"
+          class="w-full text-white font-bold py-3 px-4 rounded-xl transition-all text-sm flex items-center justify-center gap-2 shadow-lg hover:scale-105 hover:shadow-xl"
+          style="background: linear-gradient(135deg, ${color.border}, ${color.border}dd)"
         >
-          <span>Generate Panel</span>
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+          <span>✨ Generate Panel</span>
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
         </button>
-        <p id="status-${index}" class="text-xs text-center mt-2 text-red-400 min-h-[16px] break-words px-2"></p>
+        <p id="status-${index}" class="text-xs text-center mt-2 text-[#FF6B9D] font-bold min-h-[16px] break-words px-2"></p>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
   
   // Show indicators if ref image is active
   if (referenceImageBase64) {
@@ -257,43 +498,73 @@ function setPanelLoading(index: number, isLoading: boolean) {
       referenceContext = "The FIRST image provided is a CHARACTER REFERENCE SHEET. You MUST copy the character's appearance from this reference image exactly in every detail.";
     }
 
+    // Build story context from surrounding panels
+    const prevPanel = index > 0 ? activeScenes[index - 1] : null;
+    const nextPanel = index < activeScenes.length - 1 ? activeScenes[index + 1] : null;
+
+    const storyContext = storyData ? `
+      **STORY OVERVIEW**: ${storyData.storySummary}
+      **SETTING**: ${storyData.settingDescription}
+    ` : '';
+
+    const panelContext = `
+      ${prevPanel ? `PREVIOUS PANEL (${index}): ${prevPanel.title} - ${prevPanel.description.substring(0, 150)}...` : 'This is the FIRST panel - establish the characters clearly.'}
+      ${nextPanel ? `NEXT PANEL (${index + 2}): ${nextPanel.title} - ${nextPanel.description.substring(0, 100)}...` : 'This is the FINAL panel - show resolution.'}
+    `;
+
     const promptText = `
-      You are a professional comic book artist known for perfect character consistency.
-      
+      You are a professional comic book artist creating Panel ${index + 1} of a 12-panel comic story.
+
       ${referenceContext}
 
-      **STRICT VISUAL STYLE**: ${userStyle}
-      (Maintain this art style exactly across all panels).
-      
-      **CHARACTER DESIGN SHEET**:
+      ==== MANDATORY ART STYLE ====
+      ${userStyle}
+      You MUST maintain this EXACT art style. Do not deviate or mix styles.
+
+      ==== CHARACTER REFERENCE SHEET (FOLLOW EXACTLY) ====
       ${userCharacters}
-      ${referenceImageBase64 ? '(Use the attached image as the primary visual source for the main character)' : ''}
-      (It is CRITICAL that the characters look exactly as described above in every panel. Do not change their clothes or features unless the story demands it).
-      
-      **PANEL CONTEXT**:
-      This is Panel ${index + 1} of a 9-panel story.
-      
-      **SCENE ACTION**: 
-      ${scene.description}
-      
-      **DIALOGUE** (Must be in speech bubbles):
-      ${scene.dialogue}
-      
-      **INSTRUCTIONS**:
-      1. Draw the scene with the specific art style.
-      2. Ensure characters match their design sheet exactly.
-      3. Place dialogue in speech bubbles clearly.
-      4. Make the composition dynamic and cinematic.
+      ${referenceImageBase64 ? '(The attached image is the PRIMARY visual reference - match it exactly)' : ''}
+
+      CRITICAL: Characters must look IDENTICAL in every panel:
+      - Same hair color, style, and length
+      - Same eye color
+      - Same skin tone
+      - Same outfit (exact colors and items)
+      - Same distinguishing features
+
+      ${storyContext}
+
+      ==== STORY FLOW ====
+      ${panelContext}
+
+      ==== CURRENT PANEL (${index + 1}/12) ====
+      Title: ${scene.title}
+
+      Scene Description: ${scene.description}
+
+      Dialogue for speech bubbles: ${scene.dialogue || 'No dialogue'}
+
+      ==== DRAWING INSTRUCTIONS ====
+      1. Use ONLY the specified art style consistently
+      2. Draw characters EXACTLY as described in the character sheet
+      3. Show clear facial expressions matching the scene emotion
+      4. **INCLUDE SPEECH BUBBLES**: If there is dialogue, draw clean white speech bubbles with black text containing the dialogue. Position speech bubbles near the speaking character's head. Use a clear, readable comic font style. Make sure the text is legible and properly sized.
+      5. Make the scene connect naturally to previous and next panels
+      6. Use consistent background elements from the setting description
+      7. Frame the composition to show important story moments clearly
+      8. Create a clean, publishable illustration suitable for a children's book
+      9. Keep consistent panel composition - characters should be clearly visible with proper framing
     `;
 
     parts.push({ text: promptText });
 
     const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash-image',
+        model: 'models/gemini-3-pro-image-preview',
         contents: { parts: parts },
         config: {
+            responseModalities: ['TEXT', 'IMAGE'],
             imageConfig: {
-              aspectRatio: '1:1'
+              aspectRatio: '3:4'
             }
         }
     });
@@ -322,11 +593,11 @@ function setPanelLoading(index: number, isLoading: boolean) {
     // Display Image
     const imgEl = document.getElementById(`img-${index}`) as HTMLImageElement;
     const placeholderEl = document.getElementById(`placeholder-${index}`) as HTMLDivElement;
-    
+
     if (imgEl && placeholderEl) {
         imgEl.src = imageUrl;
         imgEl.classList.remove('hidden');
-        placeholderEl.classList.add('hidden');
+        placeholderEl.style.display = 'none';
     }
 
   } catch (e: any) {
@@ -336,6 +607,69 @@ function setPanelLoading(index: number, isLoading: boolean) {
     if (status) status.textContent = msg;
   } finally {
     setPanelLoading(index, false);
+  }
+};
+
+// --- Generate All Panels Sequentially ---
+(window as any).generateAllPanels = async () => {
+  const btnGenerateAll = document.getElementById('btn-generate-all') as HTMLButtonElement;
+  if (btnGenerateAll) {
+    btnGenerateAll.disabled = true;
+    btnGenerateAll.textContent = '⏳ Generating...';
+  }
+
+  for (let i = 0; i < activeScenes.length; i++) {
+    const imgEl = document.getElementById(`img-${i}`) as HTMLImageElement;
+    // Skip if already generated
+    if (imgEl && !imgEl.classList.contains('hidden')) continue;
+
+    try {
+      await (window as any).generatePanel(i);
+      // Small delay between generations to avoid rate limiting
+      await new Promise(resolve => setTimeout(resolve, 500));
+    } catch (e) {
+      console.error(`Failed to generate panel ${i + 1}:`, e);
+    }
+  }
+
+  if (btnGenerateAll) {
+    btnGenerateAll.disabled = false;
+    btnGenerateAll.textContent = '🎨 Generate All';
+  }
+};
+
+// --- Download All Generated Panels ---
+(window as any).downloadAllPanels = async () => {
+  const btnDownloadAll = document.getElementById('btn-download-all') as HTMLButtonElement;
+  if (btnDownloadAll) {
+    btnDownloadAll.disabled = true;
+    btnDownloadAll.textContent = '📥 Downloading...';
+  }
+
+  let downloadedCount = 0;
+
+  for (let i = 0; i < activeScenes.length; i++) {
+    const imgEl = document.getElementById(`img-${i}`) as HTMLImageElement;
+    // Only download generated panels
+    if (imgEl && !imgEl.classList.contains('hidden')) {
+      try {
+        await (window as any).downloadPanel(i);
+        downloadedCount++;
+        // Small delay between downloads
+        await new Promise(resolve => setTimeout(resolve, 300));
+      } catch (e) {
+        console.error(`Failed to download panel ${i + 1}:`, e);
+      }
+    }
+  }
+
+  if (btnDownloadAll) {
+    btnDownloadAll.disabled = false;
+    btnDownloadAll.textContent = '📥 Download All';
+  }
+
+  if (downloadedCount === 0) {
+    alert('No panels to download. Please generate panels first.');
   }
 };
 
